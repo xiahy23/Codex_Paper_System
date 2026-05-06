@@ -1,0 +1,138 @@
+# evil-read-arxiv Configuration File Example
+# Copy this file to config.yaml and modify for your own setup.
+
+language: "zh"
+vault_path: "/path/to/your/obsidian-vault"
+papers_dir: "VLA模型"
+
+# Semantic Scholar API Key (optional, reduces 429 rate limiting)
+# semantic_scholar_api_key: "your-api-key-here"
+
+research_domains:
+  "VLA Models":
+    keywords:
+      - "vision language action"
+      - "vision-language-action"
+      - "VLA"
+      - "robot foundation model"
+      - "robotic foundation model"
+      - "generalist robot policy"
+      - "language-conditioned policy"
+      - "robot transformer"
+      - "OpenVLA"
+      - "RT-2"
+      - "Octo"
+      - "pi0"
+      - "visuomotor policy"
+      - "action prediction"
+      - "end-to-end robot learning"
+    arxiv_categories:
+      - "cs.RO"
+      - "cs.AI"
+      - "cs.CV"
+      - "cs.LG"
+      - "cs.CL"
+    priority: 10
+
+  "Embodied AI":
+    keywords:
+      - "embodied AI"
+      - "embodied agent"
+      - "embodied intelligence"
+      - "robot learning"
+      - "interactive embodied agents"
+      - "mobile manipulation"
+      - "language guided robot"
+      - "instruction following robot"
+      - "long horizon manipulation"
+      - "task planning robot"
+      - "visual navigation"
+    arxiv_categories:
+      - "cs.RO"
+      - "cs.AI"
+      - "cs.CV"
+      - "cs.LG"
+    priority: 9
+
+  "Dexterous Manipulation":
+    keywords:
+      - "dexterous manipulation"
+      - "dexterous grasping"
+      - "robotic manipulation"
+      - "in-hand manipulation"
+      - "contact-rich manipulation"
+      - "bimanual manipulation"
+      - "multi-finger hand"
+      - "robotic hand"
+      - "grasp planning"
+      - "manipulation policy"
+      - "diffusion policy"
+    arxiv_categories:
+      - "cs.RO"
+      - "cs.CV"
+      - "cs.LG"
+      - "cs.AI"
+    priority: 9
+
+  "Visuotactile Perception":
+    keywords:
+      - "tactile sensing"
+      - "visuotactile perception"
+      - "vision tactile"
+      - "tactile simulation"
+      - "tactile representation learning"
+      - "fingertip perception"
+      - "contact sensing"
+      - "touch representation"
+      - "multimodal robot perception"
+      - "tactile manipulation"
+    arxiv_categories:
+      - "cs.RO"
+      - "cs.CV"
+      - "cs.LG"
+      - "cs.AI"
+    priority: 8
+
+  "Robot Imitation and Data":
+    keywords:
+      - "imitation learning"
+      - "behavior cloning"
+      - "robot demonstration"
+      - "teleoperation data"
+      - "robot data collection"
+      - "offline robot learning"
+      - "human demonstration"
+      - "policy finetuning"
+      - "robot dataset"
+      - "cross embodiment"
+      - "embodiment gap"
+    arxiv_categories:
+      - "cs.RO"
+      - "cs.LG"
+      - "cs.AI"
+    priority: 8
+
+  "World Models and Physical Reasoning":
+    keywords:
+      - "world model"
+      - "physical reasoning"
+      - "robot world model"
+      - "dynamics model"
+      - "video prediction"
+      - "model-based reinforcement learning"
+      - "neural simulator"
+      - "physical simulation"
+      - "3D scene understanding"
+      - "4D generation"
+    arxiv_categories:
+      - "cs.CV"
+      - "cs.AI"
+      - "cs.LG"
+      - "cs.RO"
+      - "cs.GR"
+    priority: 7
+
+excluded_keywords:
+  - "workshop"
+  - "tutorial"
+  - "survey"

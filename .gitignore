@@ -1,0 +1,24 @@
+.claude/
+__pycache__/
+*.pyc
+.env
+.env.*
+node_modules/
+web/node_modules/
+web/.next/
+web/out/
+tmp-vault/
+
+# Local secrets and generated caches.
+config.yaml
+data/api_settings.json
+data/feedback.json
+data/preferences.json
+data/favorites_folders.json
+data/papers_cache/
+data/analysis_cache/
+data/pdf_cache/
+data/pdf_text_cache/
+data/paper_images/
+data/paper_library.json
+web/dev-server*.log
