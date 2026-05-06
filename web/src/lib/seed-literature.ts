@@ -53,9 +53,17 @@ interface SemanticScholarPaper {
   authors?: SemanticScholarAuthor[];
 }
 
-interface SemanticScholarSeed extends SemanticScholarPaper {
-  references?: { citedPaper?: SemanticScholarPaper | null }[];
-  citations?: { citingPaper?: SemanticScholarPaper | null }[];
+interface SemanticScholarReference {
+  citedPaper?: SemanticScholarPaper | null;
+}
+
+interface SemanticScholarCitation {
+  citingPaper?: SemanticScholarPaper | null;
+}
+
+interface SemanticScholarPage<T> {
+  data?: T[];
+  next?: number;
 }
 
 interface CollectOptions {
@@ -120,31 +128,26 @@ export async function collectSeedLiterature(
   options: CollectOptions
 ): Promise<SeedCollectResult> {
   const resolved = resolveSeedIdentifier(options.seed);
-  const fields = buildFields(options.relation);
-  const url = `https://api.semanticscholar.org/graph/v1/paper/${encodeURIComponent(
-    resolved.semanticScholarId
-  )}?fields=${encodeURIComponent(fields)}`;
-
   const headers: Record<string, string> = {};
   if (options.semanticScholarApiKey) {
     headers["x-api-key"] = options.semanticScholarApiKey;
   }
 
-  const response = await fetch(url, { headers, next: { revalidate: 3600 } });
-  if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    if (response.status === 429) {
-      throw new Error(
-        "Semantic Scholar rate limit hit. Add semantic_scholar_api_key in Settings/config.yaml, then retry."
-      );
-    }
-    throw new Error(`Semantic Scholar request failed (${response.status}): ${text || response.statusText}`);
-  }
-
-  const seedPaper = (await response.json()) as SemanticScholarSeed;
+  const seedPaper = await fetchSemanticScholarJson<SemanticScholarPaper>(
+    buildPaperDetailUrl(resolved.semanticScholarId),
+    headers
+  );
+  const relatedPapers = await fetchRelatedPapers({
+    semanticScholarId: resolved.semanticScholarId,
+    relation: options.relation,
+    headers,
+    limit: Math.max(1, options.maxPapers),
+  });
   const candidates = [
     seedCandidateFromPaper(seedPaper, "seed", options.domain),
-    ...collectCandidates(seedPaper, options.relation, options.domain),
+    ...relatedPapers.map(({ paper, relation }) =>
+      seedCandidateFromPaper(paper, relation, options.domain)
+    ),
   ]
     .filter((candidate): candidate is SeedCandidate => Boolean(candidate))
     .filter((candidate) => candidate.relation === "seed" || candidate.vla_score >= options.minScore)
@@ -217,67 +220,6 @@ export function seedCandidateToPaper(candidate: SeedCandidate): Paper {
   };
 }
 
-function buildFields(relation: SeedRelation): string {
-  const base = [
-    "paperId",
-    "title",
-    "abstract",
-    "year",
-    "venue",
-    "url",
-    "externalIds",
-    "authors",
-  ];
-  const reference = [
-    "references.citedPaper.paperId",
-    "references.citedPaper.title",
-    "references.citedPaper.abstract",
-    "references.citedPaper.year",
-    "references.citedPaper.venue",
-    "references.citedPaper.url",
-    "references.citedPaper.externalIds",
-    "references.citedPaper.authors",
-  ];
-  const citation = [
-    "citations.citingPaper.paperId",
-    "citations.citingPaper.title",
-    "citations.citingPaper.abstract",
-    "citations.citingPaper.year",
-    "citations.citingPaper.venue",
-    "citations.citingPaper.url",
-    "citations.citingPaper.externalIds",
-    "citations.citingPaper.authors",
-  ];
-
-  if (relation === "references") return [...base, ...reference].join(",");
-  if (relation === "citations") return [...base, ...citation].join(",");
-  return [...base, ...reference, ...citation].join(",");
-}
-
-function collectCandidates(
-  seedPaper: SemanticScholarSeed,
-  relation: SeedRelation,
-  domain: string
-): SeedCandidate[] {
-  const candidates: SeedCandidate[] = [];
-
-  if (relation === "references" || relation === "both") {
-    for (const item of seedPaper.references || []) {
-      const candidate = seedCandidateFromPaper(item.citedPaper, "reference", domain);
-      if (candidate) candidates.push(candidate);
-    }
-  }
-
-  if (relation === "citations" || relation === "both") {
-    for (const item of seedPaper.citations || []) {
-      const candidate = seedCandidateFromPaper(item.citingPaper, "citation", domain);
-      if (candidate) candidates.push(candidate);
-    }
-  }
-
-  return candidates;
-}
-
 function seedCandidateFromPaper(
   paper: SemanticScholarPaper | null | undefined,
   relation: SeedCandidate["relation"],
@@ -343,4 +285,160 @@ function dedupeCandidates(candidates: SeedCandidate[]): SeedCandidate[] {
   }
 
   return deduped;
+}
+
+const PAPER_FIELDS = [
+  "paperId",
+  "title",
+  "abstract",
+  "year",
+  "venue",
+  "url",
+  "externalIds",
+  "authors",
+].join(",");
+
+const RELATED_PAPER_FIELDS = [
+  "paperId",
+  "title",
+  "abstract",
+  "year",
+  "venue",
+  "url",
+  "externalIds",
+  "authors",
+];
+
+function buildPaperDetailUrl(paperId: string): string {
+  const url = new URL(
+    `https://api.semanticscholar.org/graph/v1/paper/${encodeURIComponent(paperId)}`
+  );
+  url.searchParams.set("fields", PAPER_FIELDS);
+  return url.toString();
+}
+
+function buildRelatedUrl(
+  paperId: string,
+  relation: "references" | "citations",
+  limit: number,
+  offset: number
+): string {
+  const paperField =
+    relation === "references" ? "citedPaper" : "citingPaper";
+  const url = new URL(
+    `https://api.semanticscholar.org/graph/v1/paper/${encodeURIComponent(paperId)}/${relation}`
+  );
+  url.searchParams.set(
+    "fields",
+    RELATED_PAPER_FIELDS.map((field) => `${paperField}.${field}`).join(",")
+  );
+  url.searchParams.set("limit", String(limit));
+  url.searchParams.set("offset", String(offset));
+  return url.toString();
+}
+
+async function fetchRelatedPapers({
+  semanticScholarId,
+  relation,
+  headers,
+  limit,
+}: {
+  semanticScholarId: string;
+  relation: SeedRelation;
+  headers: Record<string, string>;
+  limit: number;
+}): Promise<
+  { paper: SemanticScholarPaper | null | undefined; relation: "reference" | "citation" }[]
+> {
+  const relationLimit = relation === "both" ? Math.ceil(limit / 2) : limit;
+  const tasks: Promise<
+    { paper: SemanticScholarPaper | null | undefined; relation: "reference" | "citation" }[]
+  >[] = [];
+
+  if (relation === "references" || relation === "both") {
+    tasks.push(fetchReferences(semanticScholarId, headers, relationLimit));
+  }
+
+  if (relation === "citations" || relation === "both") {
+    tasks.push(fetchCitations(semanticScholarId, headers, relationLimit));
+  }
+
+  const results = await Promise.all(tasks);
+  return results.flat();
+}
+
+async function fetchReferences(
+  paperId: string,
+  headers: Record<string, string>,
+  limit: number
+): Promise<
+  { paper: SemanticScholarPaper | null | undefined; relation: "reference" }[]
+> {
+  const items = await fetchRelatedPage<SemanticScholarReference>(
+    buildRelatedUrl(paperId, "references", Math.min(limit, 100), 0),
+    headers
+  );
+  return items.map((item) => ({
+    paper: item.citedPaper,
+    relation: "reference",
+  }));
+}
+
+async function fetchCitations(
+  paperId: string,
+  headers: Record<string, string>,
+  limit: number
+): Promise<
+  { paper: SemanticScholarPaper | null | undefined; relation: "citation" }[]
+> {
+  const items = await fetchRelatedPage<SemanticScholarCitation>(
+    buildRelatedUrl(paperId, "citations", Math.min(limit, 100), 0),
+    headers
+  );
+  return items.map((item) => ({
+    paper: item.citingPaper,
+    relation: "citation",
+  }));
+}
+
+async function fetchRelatedPage<T>(
+  initialUrl: string,
+  headers: Record<string, string>
+): Promise<T[]> {
+  const items: T[] = [];
+  let url: string | null = initialUrl;
+
+  while (url) {
+    const currentUrl = url;
+    const page = await fetchSemanticScholarJson<SemanticScholarPage<T>>(currentUrl, headers);
+    items.push(...(page.data || []));
+
+    if (typeof page.next !== "number" || page.next < 0) break;
+    const nextUrl: URL = new URL(currentUrl);
+    nextUrl.searchParams.set("offset", String(page.next));
+    url = nextUrl.toString();
+
+    const limit = Number(nextUrl.searchParams.get("limit")) || 0;
+    if (limit > 0 && items.length >= limit) break;
+  }
+
+  return items;
+}
+
+async function fetchSemanticScholarJson<T>(
+  url: string,
+  headers: Record<string, string>
+): Promise<T> {
+  const response = await fetch(url, { headers, next: { revalidate: 3600 } });
+  if (response.ok) return (await response.json()) as T;
+
+  const text = await response.text().catch(() => "");
+  if (response.status === 429) {
+    throw new Error(
+      "Semantic Scholar rate limit hit. Add semantic_scholar_api_key in Settings/config.yaml, then retry."
+    );
+  }
+  throw new Error(
+    `Semantic Scholar request failed (${response.status}): ${text || response.statusText}`
+  );
 }
